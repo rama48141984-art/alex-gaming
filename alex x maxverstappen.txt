@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Alex Car Racing - Global F1 Championship</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #050510;
+            font-family: 'Montserrat', 'Segoe UI', Arial, sans-serif;
+            user-select: none;
+            touch-action: none;
+            display: flex;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        /* Ambient Watermark Background Overlay */
+        #watermark-overlay {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-15deg);
+            font-size: 8vw;
+            font-weight: 900;
+            color: rgba(255, 255, 255, 0.03);
+            text-transform: uppercase;
+            letter-spacing: 10px;
+            pointer-events: none;
+            white-space: nowrap;
+            z-index: 2;
+            width: 100%;
+            text-align: center;
+        }
+
+        /* HUD Overlay */
+        #hud {
+            position: absolute;
+            top: env(safe-area-inset-top, 20px);
+            right: env(safe-area-inset-right, 20px);
+            z-index: 10;
+            color: #00ffcc;
+            font-size: 22px;
+            font-weight: bold;
+            text-shadow: 0 0 10px rgba(0, 255, 204, 0.6);
+            pointer-events: none;
+            text-align: right;
+        }
+
+        #speedometer {
+            color: #ff0055;
+            text-shadow: 0 0 10px rgba(255, 0, 85, 0.6);
+            margin-top: 5px;
+            font-size: 16px;
+        }
+
+        /* Persistent Live Leaderboard Side Panel */
+        #leaderboard-sidebar {
+            position: absolute;
+            left: 20px;
+            top: 20px;
+            width: 260px;
+            background: rgba(11, 20, 44, 0.75);
+            border: 2px solid #00ffcc;
+            border-radius: 10px;
+            padding: 15px;
+            box-sizing: border-box;
+            z-index: 12;
+            color: #fff;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.15);
+            backdrop-filter: blur(5px);
+        }
+
+        #leaderboard-sidebar h3 {
+            margin: 0 0 12px 0;
+            color: #ff0055;
+            text-transform: uppercase;
+            font-style: italic;
+            letter-spacing: 1px;
+            border-bottom: 1px solid rgba(255, 0, 85, 0.4);
+            padding-bottom: 5px;
+            text-align: center;
+        }
+
+        .leaderboard-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .leaderboard-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 0;
+            font-size: 0.95rem;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .leaderboard-item.player-highlight {
+            color: #00ffcc;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(0,255,204,0.5);
+        }
+
+        /* Mobile Touch Controls Container */
+        #mobile-controls {
+            position: absolute;
+            bottom: max(30px, env(safe-area-inset-bottom));
+            left: 0;
+            width: 100vw;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 40px;
+            box-sizing: border-box;
+            z-index: 15;
+            pointer-events: none;
+        }
+
+        .touch-btn {
+            width: 85px;
+            height: 85px;
+            background: rgba(11, 20, 44, 0.4);
+            border: 3px solid #00ffcc;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #00ffcc;
+            font-size: 36px;
+            font-weight: bold;
+            pointer-events: auto;
+            touch-action: none;
+            box-shadow: 0 0 20px rgba(0, 255, 204, 0.3);
+        }
+
+        .touch-btn:active {
+            background: rgba(0, 255, 204, 0.5);
+            box-shadow: 0 0 30px #00ffcc;
+        }
+
+        /* Responsive UI Scaling */
+        @media (hover: hover) and (pointer: fine) {
+            #mobile-controls { display: none; }
+        }
+        @media (max-width: 600px) {
+            #leaderboard-sidebar { display: none; } /* Hide panel on tiny screens to clear track vision */
+        }
+
+        /* Screens Setup */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(7, 10, 22, 0.94);
+            color: #fff;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 3rem;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            font-style: italic;
+            color: #ff0055;
+            text-shadow: 0 0 20px #ff0055;
+            letter-spacing: 2px;
+        }
+
+        .sub-brand {
+            font-size: 1.2rem;
+            color: #00ffcc;
+            margin-bottom: 25px;
+            letter-spacing: 5px;
+            text-transform: uppercase;
+        }
+
+        p {
+            font-size: 1rem;
+            margin-bottom: 20px;
+            color: #a0a0c0;
+            max-width: 80%;
+            line-height: 1.5;
+        }
+
+        /* Name input registration forms */
+        .name-box {
+            background: #111424;
+            border: 2px solid #00ffcc;
+            padding: 12px 20px;
+            font-size: 1.2rem;
+            color: #fff;
+            border-radius: 25px;
+            text-align: center;
+            outline: none;
+            margin-bottom: 20px;
+            width: 250px;
+            text-transform: uppercase;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.1);
+        }
+
+        .btn {
+            background: transparent;
+            color: #00ffcc;
+            border: 2px solid #00ffcc;
+            padding: 15px 45px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            cursor: pointer;
+            border-radius: 30px;
+            box-shadow: 0 0 15px rgba(0, 255, 204, 0.2);
+            transition: all 0.2s ease;
+        }
+
+        .btn:hover, .btn:active {
+            background: #00ffcc;
+            color: #050510;
+            box-shadow: 0 0 25px #00ffcc;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+    <div id="watermark-overlay">ALEX CAR RACING</div>
+
+    <div id="leaderboard-sidebar">
+        <h3>🏆 Live World Standings</h3>
+        <ul class="leaderboard-list" id="leaderboard-container">
+            </ul>
+    </div>
+
+    <div id="hud">
+        <div id="player-tag" style="font-size: 14px; color: #fff; margin-bottom: 4px;">RACER: GUEST</div>
+        <div>SCORE: <span id="score-val">0</span></div>
+        <div id="speedometer"><span id="speed-val">0</span> KM/H</div>
+    </div>
+
+    <div id="mobile-controls">
+        <div class="touch-btn" id="btn-left">←</div>
+        <div class="touch-btn" id="btn-right">→</div>
+    </div>
+
+    <div id="start-screen" class="screen">
+        <h1>Alex Car Racing</h1>
+        <div class="sub-brand">F1 Championship</div>
+        
+        <div id="registration-block">
+            <p>Enter your Driver Name to register your chassis grid position:</p>
+            <input type="text" id="username-input" class="name-box" placeholder="DRIVE_NAME" maxlength="12">
+            <br>
+        </div>
+        <div id="welcome-block" class="hidden">
+            <p style="color: #00ffcc; font-weight: bold; font-size: 1.2rem;">Welcome back, Captain <span id="welcome-name"></span>!</p>
+        </div>
+        
+        <p>Command the premium Red Bull livery #23 vehicle. Avoid drifting out of bounds or colliding into traffic barriers.</p>
+        <button class="btn" id="action-btn" onclick="processIdentityAndStart()">Launch Race</button>
+    </div>
+
+    <div id="gameover-screen" class="screen hidden">
+        <h1>Chassis Wrecked</h1>
+        <p>Your vehicle sustained structural failure. Final Score: <span id="final-score">0</span></p>
+        <button class="btn" onclick="restartGame()">Re-enter Track</button>
+    </div>
+
+    <script>
+        let scene, camera, renderer;
+        let playerF1;
+        let obstacles = [];
+        let trackDecorations = [];
+        
+        let isPlaying = false;
+        let score = 0;
+        let currentSpeed = 0;
+        const topVelocity = 2.5;
+        const trackWidth = 14;
+        const boundaryLimit = 5.2; 
+        
+        let driverName = "";
+        
+        // Mock Online Competitors List to simulate real-time distributed online ranking systems
+        let onlineLeaderboard = [
+            { name: "MAX_33", score: 450 },
+            { name: "LEWIS_44", score: 380 },
+            { name: "ALEX_23", score: 310 },
+            { name: "CHCO_11", score: 250 },
+            { name: "LEC_16", score: 180 }
+        ];
+
+        const inputState = { Left: false, Right: false };
+        
+        const scoreVal = document.getElementById('score-val');
+        const speedVal = document.getElementById('speed-val');
+        const startScreen = document.getElementById('start-screen');
+        const gameoverScreen = document.getElementById('gameover-screen');
+        const finalScore = document.getElementById('final-score');
+
+        // Check if user is returning from before
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedName = localStorage.getItem('f1_racer_name');
+            if (savedName) {
+                driverName = savedName;
+                document.getElementById('registration-block').classList.add('hidden');
+                document.getElementById('welcome-block').classList.remove('hidden');
+                document.getElementById('welcome-name').innerText = driverName;
+                document.getElementById('player-tag').innerText = "RACER: " + driverName;
+            }
+            renderLeaderboardView();
+        });
+
+        // Identity submission orchestration
+        function processIdentityAndStart() {
+            if (!driverName) {
+                const input = document.getElementById('username-input').value.trim().toUpperCase();
+                if (!input) {
+                    alert("Please insert a valid Driver Tag!");
+                    return;
+                }
+                driverName = input;
+                localStorage.setItem('f1_racer_name', driverName);
+                document.getElementById('player-tag').innerText = "RACER: " + driverName;
+            }
+            startGame();
+        }
+
+        // Leaderboard rendering and dynamic sorting logic
+        function renderLeaderboardView() {
+            const container = document.getElementById('leaderboard-container');
+            container.innerHTML = "";
+
+            // Clone structural array and insert current running score data parameters
+            let dynamicList = [...onlineLeaderboard];
+            if (driverName) {
+                // Read local personal best if any exist
+                const pb = parseInt(localStorage.getItem('f1_pb_score')) || 0;
+                const activeHighScore = Math.max(pb, score);
+                
+                // Find or update entry details
+                let found = dynamicList.find(player => player.name === driverName);
+                if (found) {
+                    found.score = activeHighScore;
+                } else {
+                    dynamicList.push({ name: driverName, score: activeHighScore });
+                }
+            }
+
+            // High Precision Sort: Arranged descending from highest to lowest scores
+            dynamicList.sort((a, b) => b.score - a.score);
+
+            dynamicList.forEach((item, index) => {
+                const li = document.createElement('li');
+                li.className = `leaderboard-item ${item.name === driverName ? 'player-highlight' : ''}`;
+                li.innerHTML = `<span>${index + 1}. ${item.name}</span> <span>${item.score} pts</span>`;
+                container.appendChild(li);
+            });
+        }
+
+        // Key Listeners
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') inputState.Left = true;
+            if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') inputState.Right = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') inputState.Left = false;
+            if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') inputState.Right = false;
+        });
+
+        // Mobile Mount Setup
+        const hookTouch = (elementId, directionProp) => {
+            const btn = document.getElementById(elementId);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); inputState[directionProp] = true; });
+            btn.addEventListener('touchend', (e) => { e.preventDefault(); inputState[directionProp] = false; });
+        };
+        hookTouch('btn-left', 'Left');
+        hookTouch('btn-right', 'Right');
+
+        function initEngine() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x050510, 0.015);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); 
+            renderer.shadowMap.enabled = true;
+            container.appendChild(renderer.domElement);
+
+            const ambient = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambient);
+
+            const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+            sun.position.set(15, 30, 10);
+            sun.castShadow = true;
+            scene.add(sun);
+
+            buildTrackFloor();
+
+            playerF1 = assembleRedBullF1Car();
+            scene.add(playerF1);
+
+            camera.position.set(0, 3.8, -6.5);
+            camera.lookAt(new THREE.Vector3(0, 1, 3));
+
+            window.addEventListener('resize', handleViewportResize);
+        }
+
+        function buildTrackFloor() {
+            const roadGeo = new THREE.PlaneGeometry(trackWidth, 1000);
+            const roadMat = new THREE.MeshStandardMaterial({ color: 0x111218, roughness: 0.85 });
+            const road = new THREE.Mesh(roadGeo, roadMat);
+            road.rotation.x = -Math.PI / 2;
+            road.receiveShadow = true;
+            scene.add(road);
+
+            for (let z = -200; z < 500; z += 40) {
+                const curbL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 20), new THREE.MeshStandardMaterial({color: 0xff0055, emissive: 0xff0033}));
+                curbL.position.set(-trackWidth/2, 0.1, z);
+                const curbR = curbL.clone();
+                curbR.position.x = trackWidth/2;
+                scene.add(curbL, curbR);
+                trackDecorations.push(curbL, curbR);
+            }
+        }
+
+        function assembleRedBullF1Car() {
+            const f1Group = new THREE.Group();
+            const canvasTex = document.createElement('canvas');
+            canvasTex.width = 512; canvasTex.height = 512;
+            const ctx = canvasTex.getContext('2d');
+            ctx.fillStyle = '#0B142C'; 
+            ctx.fillRect(0,0,512,512);
+            ctx.fillStyle = '#FFCC00'; 
+            ctx.fillRect(180, 0, 150, 120);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 50px sans-serif';
+            ctx.fillText('ALEX', 185, 320); 
+            ctx.font = 'bold 75px sans-serif';
+            ctx.fillStyle = '#FF0044';
+            ctx.fillText('23', 210, 440);
+
+            const livery = new THREE.CanvasTexture(canvasTex);
+            const bodyMat = new THREE.MeshStandardMaterial({ map: livery, roughness: 0.6, metalness: 0.15 });
+            const carbonMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9 });
+            const neonWingMat = new THREE.MeshStandardMaterial({ color: 0xff0055, roughness: 0.4 });
+
+            const cockpitGeom = new THREE.BoxGeometry(1.4, 0.55, 4.6);
+            const pos = cockpitGeom.attributes.position;
+            for(let i=0; i<pos.count; i++) {
+                if(pos.getZ(i) > 0.8) {
+                    pos.setX(i, pos.getX(i) * 0.45); 
+                    pos.setY(i, pos.getY(i) * 0.35);
+                }
+            }
+            cockpitGeom.computeVertexNormals();
+            const body = new THREE.Mesh(cockpitGeom, bodyMat);
+            body.position.y = 0.45;
+            f1Group.add(body);
+
+            const frontWing = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.1, 0.5), neonWingMat);
+            frontWing.position.set(0, 0.2, 2.3);
+            f1Group.add(frontWing);
+
+            const rearWingPlate = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.1, 0.7), neonWingMat);
+            rearWingPlate.position.set(0, 1.1, -2.1);
+            const leftStrut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.8, 0.7), carbonMat);
+            leftStrut.position.set(-0.95, 0.7, -2.1);
+            const rightStrut = leftStrut.clone(); rightStrut.position.x = 0.95;
+            f1Group.add(rearWingPlate, leftStrut, rightStrut);
+
+            const halo = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 8, 20), carbonMat);
+            halo.rotation.x = Math.PI/2;
+            halo.position.set(0, 0.75, 0.1);
+            f1Group.add(halo);
+
+            const wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.55, 24);
+            wheelGeo.rotateZ(Math.PI/2);
+            const layout = [{x: -1.05, z: 1.4}, {x: 1.05, z: 1.4}, {x: -1.1, z: -1.4}, {x: 1.1, z: -1.4}];
+            layout.forEach(coord => {
+                const tire = new THREE.Mesh(wheelGeo, carbonMat);
+                tire.position.set(coord.x, 0.5, coord.z);
+                f1Group.add(tire);
+            });
+
+            return f1Group;
+        }
+
+        function createObstacle() {
+            const laneX = (Math.random() * (trackWidth - 3.5)) - (trackWidth/2 - 1.75);
+            const box = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 2.2), new THREE.MeshStandardMaterial({ color: 0x00ffcc, roughness: 0.3, emissive: 0x003322 }));
+            box.position.set(laneX, 0.6, 120);
+            scene.add(box);
+            obstacles.push(box);
+        }
+
+        function handleViewportResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function checkImpact(box1, box2) {
+            return Math.abs(box1.position.x - box2.position.x) < 1.7 && Math.abs(box1.position.z - box2.position.z) < 3.2;
+        }
+
+        function triggerCrashLoop() {
+            isPlaying = false;
+            finalScore.innerText = score;
+
+            // Handle cloud persistence simulation tracking data
+            const recordedPB = parseInt(localStorage.getItem('f1_pb_score')) || 0;
+            if(score > recordedPB) {
+                localStorage.setItem('f1_pb_score', score);
+            }
+
+            renderLeaderboardView(); // Re-sort leaderboard instantaneously at game over
+            gameoverScreen.classList.remove('hidden');
+        }
+
+        function loop() {
+            if (!isPlaying) return;
+            requestAnimationFrame(loop);
+
+            if (currentSpeed < topVelocity) currentSpeed += 0.0015;
+
+            if (inputState.Left && playerF1.position.x < boundaryLimit) playerF1.position.x += 0.12;
+            if (inputState.Right && playerF1.position.x > -boundaryLimit) playerF1.position.x -= 0.12;
+
+            if(inputState.Left && playerF1.position.x < boundaryLimit) playerF1.rotation.z = -0.06;
+            else if(inputState.Right && playerF1.position.x > -boundaryLimit) playerF1.rotation.z = 0.06;
+            else playerF1.rotation.z = 0;
+
+            if (Math.random() < 0.015) createObstacle();
+
+            trackDecorations.forEach(item => {
+                item.position.z -= currentSpeed;
+                if(item.position.z < -40) item.position.z += 500;
+            });
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                obstacles[i].position.z -= currentSpeed;
+                if (checkImpact(playerF1, obstacles[i])) {
+                    triggerCrashLoop();
+                    return;
+                }
+                if (obstacles[i].position.z < -10) {
+                    scene.remove(obstacles[i]);
+                    obstacles.splice(i, 1);
+                    score += 10;
+                    scoreVal.innerText = score;
+                    renderLeaderboardView(); // dynamically move up positions in real-time
+                }
+            }
+            speedVal.innerText = Math.round(currentSpeed * 130);
+            renderer.render(scene, camera);
+        }
+
+        function startGame() {
+            startScreen.classList.add('hidden');
+            isPlaying = true;
+            loop();
+        }
+
+        function restartGame() {
+            gameoverScreen.classList.add('hidden');
+            obstacles.forEach(obj => scene.remove(obj));
+            obstacles = [];
+            score = 0;
+            currentSpeed = 0;
+            playerF1.position.set(0, 0, 0);
+            scoreVal.innerText = "0";
+            isPlaying = true;
+            renderLeaderboardView();
+            loop();
+        }
+
+        initEngine();
+        renderer.render(scene, camera); 
+    </script>
+</body>
+</html>
